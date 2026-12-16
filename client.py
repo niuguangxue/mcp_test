@@ -8,14 +8,18 @@
 
 跑法：
     .venv/bin/python client.py
+
+注意字段命名是 1.x 的驼峰风格（serverInfo / protocolVersion / inputSchema / isError）。
+mcp 2.x 全部改成了下划线（server_info / protocol_version / input_schema / is_error），
+写代码时这是最容易漏改的地方——改漏了不会报错，只会 AttributeError。
 """
 import asyncio
 import json
 import sys
 from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
 
 SERVER = Path(__file__).with_name("server.py")
 
@@ -28,16 +32,16 @@ async def main() -> None:
         async with ClientSession(read, write) as session:
             # ---- 第 1 步：握手 ----
             init = await session.initialize()
-            info = init.server_info
+            info = init.serverInfo
             print(f"=== 已连接：{info.name} v{info.version} ===")
-            print(f"协议版本：{init.protocol_version}")
+            print(f"协议版本：{init.protocolVersion}")
             print(f"服务端说明：{init.instructions}")
 
             # ---- 第 2 步：列出工具 ----
             tools = await session.list_tools()
             print(f"\n=== 共 {len(tools.tools)} 个工具 ===")
             for t in tools.tools:
-                schema = json.dumps(t.input_schema, ensure_ascii=False)
+                schema = json.dumps(t.inputSchema, ensure_ascii=False)
                 print(f"- {t.name}")
                 print(f"    描述：{t.description}")
                 print(f"    参数：{schema}")
@@ -55,7 +59,7 @@ async def main() -> None:
 
             print("\n=== 传错时区，看错误怎么返回 ===")
             result = await session.call_tool("get_current_time", {"timezone": "北京"})
-            print(f"  isError={result.is_error}  -> {result.content[0].text}")
+            print(f"  isError={result.isError}  -> {result.content[0].text}")
 
             print("\n=== 调用另一个工具 ===")
             result = await session.call_tool("get_unix_timestamp", {})

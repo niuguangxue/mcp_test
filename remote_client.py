@@ -1,61 +1,46 @@
-"""remote_client.py · 连接一个远程 MCP 服务器
-
-和 client.py 相比，只换了一件事——传输层：
-
-    client.py         stdio              客户端自己拉子进程
-    remote_client.py  Streamable HTTP    连一个 URL
-
-握手、列工具、调工具这三步一模一样。这正是 MCP 的价值：
-服务器在哪、用什么语言写的、怎么连，对上层调用完全透明。
-
-这里连的是 DeepWiki（公开、免密钥），它提供查询 GitHub 仓库文档的能力。
-
-跑法：
-    .venv/bin/python remote_client.py           # 只查文档结构（快）
-    .venv/bin/python remote_client.py --ask     # 额外问一个需要 AI 生成的问题（慢，十几秒到几十秒）
-"""
 import asyncio
-import sys
+import os
+from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from mcp import ClientSession
-from mcp.client.streamable_http import streamable_http_client
+SERVERS = {
+    "deepwiki":{
+        "transport": "streamable_http",
+        "url": "https://mcp.deepwiki.com/mcp",
+    }
+}
 
-URL = "https://mcp.deepwiki.com/mcp"
-REPO = "langchain-ai/langchain"
+async def main() -> None:
+    client = MultiServerMCPClient(SERVERS)
 
+    tools = await client.get_tools()
+    for t in tools:
+        print(f"- {t.name:24} {t.description.splitlines()[0][:56]}")
 
-async def main(ask: bool) -> None:
-    # mcp 2.x 的这个函数名是 streamable_http_client（1.x 叫 streamablehttp_client）
-    async with streamable_http_client(URL) as (read, write):
-        async with ClientSession(read, write) as session:
-            init = await session.initialize()
-            print(f"=== 已连接远程服务器：{init.server_info.name} v{init.server_info.version} ===")
-            print(f"地址：{URL}")
-            print(f"说明：{(init.instructions or '').splitlines()[0]}\n")
+    # ---- 下面把工具交给 agent，由模型自己决定调哪个 ----
+    from langchain.agents import create_agent
+    from langchain_openai import ChatOpenAI
 
-            tools = await session.list_tools()
-            print(f"=== 共 {len(tools.tools)} 个工具 ===")
-            for t in tools.tools:
-                first_line = (t.description or "").splitlines()[0]
-                print(f"- {t.name:24} {first_line}")
+    model = ChatOpenAI(
+        model="doubao-seed-2-1-lite-260915",
+        base_url="https://ark.cn-beijing.volces.com/api/v3",
+        api_key=os.environ["DOUBAO_API_KEY1"],
+        temperature=0,
+    )
+    agent = create_agent(
+        model,
+        tools=tools, # 工具放在了这里 ⬅
+        system_prompt="你可以使用外挂工具。需要精确时间时必须调用工具，不要自己猜。",
+    )
 
-            print(f"\n=== 调用 read_wiki_structure（仓库 {REPO}）===")
-            result = await session.call_tool("read_wiki_structure", {"repoName": REPO})
-            text = result.content[0].text if result.content else "(空)"
-            print(text[:700])
-            print(f"……（完整返回 {len(text)} 字符）")
+    print(await tools[0].ainvoke({"question": "create_agent 是什么？", "repoName": "langchain-ai/langchain"}))
 
-            if ask:
-                print("\n=== 调用 ask_wiki_question（服务端要跑 AI，慢）===")
-                result = await session.call_tool("ask_wiki_question", {
-                    "repoName": REPO,
-                    "question": "create_agent 是什么？它底层依赖哪个包？",
-                })
-                text = result.content[0].text if result.content else "(空)"
-                print(text[:900])
-
-            print(f"\n最后一次调用的 isError = {result.is_error}")
-
+    GOAL = "在langchain-ai/langchain中，create_agent 是什么？它底层依赖哪个包？"
+    result = await agent.ainvoke({"messages": [{"role": "user", "content": GOAL}]})
+    # for msg in result["messages"]:
+    #     for call in getattr(msg, "tool_calls", None) or []:
+    #         print(f"[模型决定调用] {call['name']}({call['args']})")
+    print(f"\n=== 答 ===\n{result['messages'][-1].content}")
 
 if __name__ == "__main__":
-    asyncio.run(main("--ask" in sys.argv))
+    # 异步并发运行
+    asyncio.run(main())

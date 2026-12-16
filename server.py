@@ -1,18 +1,18 @@
-"""server.py · 一个最小的 MCP 服务器，提供一个工具：获取当前时间
+"""server.py · 一个最小的 MCP 服务器
 
-说明：这里用的是 mcp 2.x 的 API。1.x 里叫 FastMCP，2.x 改名为 MCPServer，
-导入路径为 mcp.server.mcpserver。
+环境说明：当前 .venv 里装的是 mcp 1.x，服务器类叫 FastMCP。
+mcp 2.x 把同一个东西改名叫 MCPServer（from mcp.server.mcpserver import MCPServer）。
+两个版本之间，装饰器、类型注解、业务代码一字不差，只有类名和导入路径不同。
 
 一般不用手动启动它 —— client.py 会自己把这个文件拉起来当子进程。
 """
 from datetime import datetime, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.fastmcp import FastMCP
 
-server = MCPServer(
+server = FastMCP(
     name="time-server",
-    version="1.0.0",
     instructions="提供当前时间查询。timezone 参数用 IANA 名称，例如 Asia/Shanghai。",
 )
 

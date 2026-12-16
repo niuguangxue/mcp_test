@@ -1,0 +1,13 @@
+# 虚拟环境：各机器各自创建，不进版本库
+# 不写 .venv/ 是因为这里 .venv 是符号链接，带斜杠匹配不到
+.venv
+venv/
+
+# Python 运行时产物
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 本地密钥与系统文件
+.env
+.DS_Store
